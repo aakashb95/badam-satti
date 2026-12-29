@@ -3,9 +3,10 @@ import { audioContext } from './sounds';
 // Background music: the six calm café tracks Badam 7 plays (see
 // public/music/CREDITS.txt), in a loop on every screen at a gentle volume.
 // Badam always opens on Shanghai, so Kitchen Clash plays them in its own
-// order: it opens on Morning Routine and leaves Shanghai for last. It is on
-// unless the player turned it off, and starts on the first tap because
-// browsers only allow sound after one. It pauses while the tab is hidden.
+// order: it opens on Morning Routine and leaves Shanghai for last. It is off
+// until the player turns it on in the menu; once on, it starts on the first
+// tap of each visit because browsers only allow sound after one. It pauses
+// while the tab is hidden.
 const MUSIC_KEY = 'kitchen-clash-music';
 const VOLUME = 0.2;
 const TRACKS = ['morning-routine.mp3', 'chamomile.mp3', 'while-coffee-brews.mp3', 'zephyr.mp3', 'slow-melt.mp3', 'shanghai.mp3'];
@@ -13,7 +14,7 @@ const TRACKS = ['morning-routine.mp3', 'chamomile.mp3', 'while-coffee-brews.mp3'
 let player: HTMLAudioElement | null = null;
 let trackIndex = 0;
 
-export const isMusicOn = () => window.localStorage.getItem(MUSIC_KEY) !== 'off';
+export const isMusicOn = () => window.localStorage.getItem(MUSIC_KEY) === 'on';
 
 function getPlayer(): HTMLAudioElement {
   if (player) return player;
