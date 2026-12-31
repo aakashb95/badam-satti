@@ -101,6 +101,18 @@ function afterDeparture(room) {
   emitState(room);
 }
 
+// Takes this phone out of its room, as an explicit departure. A phone sits
+// at one table, so creating, joining or returning to another room does this too.
+function leaveCurrentRoom(socket) {
+  const room = currentRoom(socket);
+  const token = socket.data.sessionToken;
+  socket.data.roomCode = null;
+  if (!room) return;
+  socket.leave(room.roomCode);
+  clearRemoval(room.roomCode, token);
+  if (room.removePlayer(token)) afterDeparture(room);
+}
+
 function currentRoom(socket) {
   return socket.data.roomCode ? rooms.get(socket.data.roomCode) : null;
 }
@@ -130,6 +142,7 @@ io.on('connection', (socket) => {
     const playerName = cleanName(name);
     if (!playerName) return socket.emit('error_message', 'Please enter a name of up to 16 letters.');
     if (!MODES[mode]) return socket.emit('error_message', 'That game does not exist.');
+    leaveCurrentRoom(socket);
     const room = new KitchenClashGame(newRoomCode(), { roundIdleMs: Number(process.env.ROUND_IDLE_MS) || undefined });
     rooms.set(room.roomCode, room);
     const { player } = room.addPlayer(socket.id, playerName);
@@ -150,6 +163,7 @@ io.on('connection', (socket) => {
     const playerName = cleanName(name);
     if (!playerName) return socket.emit('error_message', 'Please enter a name of up to 16 letters.');
     if (!room) return socket.emit('error_message', 'We could not find that room. Check the code and try again.');
+    if (room.roomCode !== socket.data.roomCode) leaveCurrentRoom(socket);
     const { player, error } = room.addPlayer(socket.id, playerName);
     if (error) return socket.emit('error_message', error);
     seat(socket, room, player);
@@ -159,6 +173,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(typeof roomCode === 'string' ? roomCode.toUpperCase() : '');
     const player = room && typeof sessionToken === 'string' ? room.reconnectPlayer(sessionToken, socket.id) : null;
     if (!player) return socket.emit('session_invalid');
+    if (socket.data.roomCode && socket.data.roomCode !== room.roomCode) leaveCurrentRoom(socket);
     clearRemoval(room.roomCode, player.sessionToken);
     seat(socket, room, player);
   });
@@ -199,14 +214,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave_room', (acknowledge) => {
-    const room = currentRoom(socket);
-    const token = socket.data.sessionToken;
-    socket.data.roomCode = null;
-    if (room) {
-      socket.leave(room.roomCode);
-      clearRemoval(room.roomCode, token);
-      if (room.removePlayer(token)) afterDeparture(room);
-    }
+    leaveCurrentRoom(socket);
     if (typeof acknowledge === 'function') acknowledge({ ok: true });
   });
 
@@ -215,20 +223,30 @@ io.on('connection', (socket) => {
     const room = currentRoom(socket);
     const token = socket.data.sessionToken;
     if (!room) return;
-    const graceMs = room.phase === 'countdown' || room.phase === 'playing' ? ACTIVE_GAME_RECONNECT_MS : WAITING_RECONNECT_MS;
-    const player = room.disconnectPlayer(socket.id, now(), graceMs);
+    const disconnectedAt = now();
+    const graceFor = () => (room.phase === 'countdown' || room.phase === 'playing' ? ACTIVE_GAME_RECONNECT_MS : WAITING_RECONNECT_MS);
+    const player = room.disconnectPlayer(socket.id, disconnectedAt, graceFor());
     if (!player) return;
     // The game carries on without them. Their seat and pile wait for the
-    // return window; after that they are removed.
+    // return window of the phase the table is in when it runs out, so a game
+    // that ends meanwhile gives them the results screen's longer wait.
     emitState(room);
     clearRemoval(room.roomCode, token);
     const key = removalKey(room.roomCode, token);
-    removalTimers.set(key, setTimeout(() => {
+    const expire = () => {
       removalTimers.delete(key);
       const seated = room.players.find((item) => item.sessionToken === token);
-      if (!rooms.has(room.roomCode) || !seated || seated.connected) return;
+      if (!rooms.has(room.roomCode) || !seated || seated.left || seated.connected) return;
+      const remaining = disconnectedAt + graceFor() - now();
+      if (remaining > 0) {
+        seated.removeAt = disconnectedAt + graceFor();
+        emitState(room);
+        removalTimers.set(key, setTimeout(expire, remaining));
+        return;
+      }
       if (room.removePlayer(token)) afterDeparture(room);
-    }, graceMs));
+    };
+    removalTimers.set(key, setTimeout(expire, graceFor()));
   });
 });
 

@@ -33,6 +33,8 @@ class KingsCornerGame {
     this.started = false;
     this.finished = false;
     this.winnerId = null;
+    // Kept by name too, so the results still name the winner after they leave.
+    this.winnerName = null;
     this.dealerIndex = 0;
     this.starterName = null;
     this.currentPlayerIndex = 0;
@@ -91,6 +93,7 @@ class KingsCornerGame {
     if (this.started && !this.finished && this.players.length === 1) {
       this.finished = true;
       this.winnerId = this.players[0].id;
+      this.winnerName = this.players[0].name;
       this.lastAction = { type: 'player_left', playerName: player.name };
     } else if (this.started && !this.finished && wasCurrentPlayer) {
       this.beginTurn();
@@ -243,6 +246,7 @@ class KingsCornerGame {
     if (player.hand.length === 0) {
       this.finished = true;
       this.winnerId = player.id;
+      this.winnerName = player.name;
     }
     return true;
   }
@@ -273,6 +277,7 @@ class KingsCornerGame {
     this.started = false;
     this.finished = false;
     this.winnerId = null;
+    this.winnerName = null;
     this.currentPlayerIndex = 0;
     this.stock = [];
     this.piles = Object.fromEntries(PILE_IDS.map((id) => [id, []]));
@@ -308,7 +313,7 @@ class KingsCornerGame {
       roomCode: this.roomCode,
       started: this.started,
       finished: this.finished,
-      winnerName: this.players.find((item) => item.id === this.winnerId)?.name || null,
+      winnerName: this.winnerName,
       dealerName: this.players[this.dealerIndex]?.name || null,
       starterName: this.starterName,
       currentPlayerName: current?.name || null,

@@ -183,3 +183,13 @@ test('leaving an active two-player game awards the remaining player', () => {
   assert.equal(game.players[0].name, 'Maya');
   assert.equal(game.stock.some((item) => item.rank === 7 && item.suit === 'clubs'), true);
 });
+
+test('the results keep naming the winner after the winner leaves', () => {
+  const game = startedGame();
+  game.addPlayer('c', 'Nani');
+  game.players[0].hand = [card(7, 'clubs')];
+  assert.equal(game.playCard('a', card(7, 'clubs'), 'north'), true);
+  assert.equal(game.finished, true);
+  game.removePlayer('a');
+  assert.equal(game.publicState('b').winnerName, 'Aakash');
+});
