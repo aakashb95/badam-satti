@@ -17,9 +17,9 @@ original to this repository.
   next number of its colour, from anyone, until it reaches 10 and closes.
 - The top of your stack, any row card, and the top turned hand card can be
   played. A played row card is replaced by the top of your stack.
-- The hand turns over 3 cards at a time; when it runs out, the turned cards
-  become the hand again with the first one moved to the bottom, so each pass
-  turns up different cards.
+- Deal turns over 3 hand cards at a time. When the hand runs out, the same
+  press takes the turned cards back with the first one moved to the bottom
+  and deals again, so each pass turns up different cards.
 - When nobody has played for 10 s, every hand is shuffled.
 - The first player to empty their stack ends the round. Each player scores
   +1 for each card they played and −2 for each card left in their stack.
@@ -31,10 +31,14 @@ original to this repository.
   friends, Join. An invite link `/ten-up/r/CODE` opens Join with the code.
 - The lobby shows the code and seats. The host adds or removes computer
   players there and between rounds, up to 4 seats, and sets them to Easy or Hard.
-- The table never scrolls. Other players and their stack counts are along the
-  top, the piles sit in four columns by colour, and your row, stack and hand
-  are at the bottom. One tap on a card sends it to the pile it fits; a card
-  that fits nowhere shakes and is not sent. There is no hint of what to play.
+- The table never scrolls, and everything a player watches is in the bottom
+  half. The piles sit in four columns by colour and fill from the bottom, next
+  to your cards. Your side is a grid of three columns of equal cards: your
+  row of 3, and under it your stack, the playable hand card (always in the
+  same place, with the two cards dealt before it showing above it) and a
+  card-sized Deal button in the right corner. One tap
+  on a card sends it to the pile it fits; a card that fits nowhere shakes and
+  is not sent. There are no counts on the table and no hint of what to play.
 - Card sizes come from the screen, and labels from the text size, so a
   320 px phone at 200% text still fits a four-player table.
 

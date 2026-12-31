@@ -1,7 +1,10 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Card, { Face, cardLabel } from './Card';
 import { COLOURS, columns, targetFor } from './rules';
 import type { Card as CardData, GameState, Source } from './types';
+
+// How many dealt hand cards show at once.
+const FAN_SIZE = 3;
 
 interface Props {
   state: GameState;
@@ -12,12 +15,13 @@ interface Props {
   beatenAt: number;
 }
 
-// The game table: other players along the top, the shared piles in the
-// middle by colour, your row, stack and hand at the bottom. It never scrolls.
+// The game table. Everything a player watches is in the bottom half: the
+// shared piles by colour, filling from the bottom, then your row, and one
+// line with your stack, the dealt hand cards and the Deal button. It never
+// scrolls.
 export default function Table({ state, menu, onPlay, onFlip, beatenAt }: Props) {
   const you = state.you!;
   const playing = state.phase === 'playing';
-  const others = state.players.filter((player) => !player.isYou && !player.waiting);
   // When each pile's top card was painted, so a tap's reaction time leaves out network lag.
   const paintedRef = useRef(new Map<number, { value: number; at: number }>());
   const [sending, setSending] = useState<Source | null>(null);
@@ -71,32 +75,18 @@ export default function Table({ state, menu, onPlay, onFlip, beatenAt }: Props) 
   const byColour = columns(state.piles);
   const slots = Math.max(2, state.players.filter((player) => !player.waiting).length);
   const hidden = !playing;
-  // The hand shows while it has cards to turn, or turned cards to take back.
-  const deck = you.handCount > 0 || you.openCount > 0;
-  const layers = Math.max(1, (deck ? 1 : 0) + you.openFan.length);
-  const flipTap = (event: React.PointerEvent) => { if (event.button === 0) onFlip(); };
-  const flipKey = (event: React.MouseEvent) => { if (event.detail === 0) onFlip(); };
+  const canDeal = playing && (you.handCount > 0 || you.openCount > 0);
 
   return (
-    <main className="table-screen" style={{ ['--row' as string]: Math.max(you.row.length, 3) }}>
-      <header className="table-bar">
-        {menu}
-        <ul className="others" aria-label="Cards left in each stack">
-          <li className="you"><span className="who">You</span><b aria-label={`${you.stackCount} left in your stack`}>{you.stackCount}</b></li>
-          {others.map((player) => (
-            <li key={player.name} className={player.connected ? '' : 'away'}>
-              <span className="who">{player.name}</span>
-              <b aria-label={`${player.stackCount} left in stack`}>{player.stackCount}</b>
-            </li>
-          ))}
-        </ul>
-      </header>
+    <main className="table-screen">
+      <header className="table-bar">{menu}</header>
 
       <section className="middle" aria-label="Piles" style={{ ['--slots' as string]: slots }}>
         {COLOURS.map((colour) => (
           <div key={colour} className={`lane c-${colour}`}>
             {Array.from({ length: slots }, (_, index) => {
-              const pile = byColour[colour][index];
+              // The first pile of a colour sits at the bottom, nearest your cards.
+              const pile = byColour[colour][slots - 1 - index];
               const fresh = pile && state.lastPlay?.pileId === pile.id && state.lastPlay.value === pile.value;
               return pile
                 ? <span key={`${pile.id}:${pile.value}`} className={`pile c-${colour}${fresh ? ' fresh' : ''}`} aria-label={`Pile ${cardLabel(pile)}`}><Face card={pile} /></span>
@@ -115,32 +105,35 @@ export default function Table({ state, menu, onPlay, onFlip, beatenAt }: Props) 
           })}
         </div>
         <div className="base">
-          <div className={`slot stack${you.stackCount > 1 ? ' deep' : ''}`}>
+          <div className={`stack${you.stackCount > 1 ? ' deep' : ''}`}>
             <Card card={you.stackTop} label="Stack" hidden={hidden} state={cardState('stack')} onTap={() => you.stackTop && tap('stack', you.stackTop)} />
           </div>
-          <div className="slot hand">
-            {/* The face-down hand sits under the fan's left edge. A tap on it or
-                on a covered card turns over 3; a tap on the top card plays it. */}
-            <div className="fan" style={{ ['--fan' as string]: layers }}>
-              {deck && (
-                <div className="fanned" style={{ ['--i' as string]: 0 }}>
-                  <button type="button" className="card back deck" disabled={!playing} onPointerDown={flipTap} onClick={flipKey} aria-label={you.handCount ? `Turn over 3 of ${you.handCount}` : 'Turn the hand over again'}>
-                    {you.openFan.length === 0 && <b className="count">{you.handCount || '↻'}</b>}
-                  </button>
+          {/* The dealt hand cards. The playable one is always in the same
+              place, under the middle row card; the two before it show above it. */}
+          <div className="fan">
+            {you.openFan.map((card, index) => {
+              const top = index === you.openFan.length - 1;
+              return (
+                <div key={card.id} className="fanned" style={{ ['--i' as string]: FAN_SIZE - you.openFan.length + index }}>
+                  {top
+                    ? <Card card={card} label="Hand" state={cardState('open')} onTap={() => tap('open', card)} />
+                    : <span className={`card c-${card.colour}`} aria-hidden="true"><Face card={card} /></span>}
                 </div>
-              )}
-              {you.openFan.map((card, index) => {
-                const top = index === you.openFan.length - 1;
-                return (
-                  <div key={card.id} className="fanned" style={{ ['--i' as string]: index + (deck ? 1 : 0) }}>
-                    {top
-                      ? <Card card={card} label="Hand" hidden={hidden} state={cardState('open')} onTap={() => tap('open', card)} />
-                      : <button type="button" className={`card c-${card.colour}`} tabIndex={-1} aria-hidden="true" disabled={!playing} onPointerDown={flipTap}>{hidden ? null : <Face card={card} />}</button>}
-                  </div>
-                );
-              })}
-            </div>
+              );
+            })}
           </div>
+          {/* One fixed, card-sized target for the most frequent action. Like a
+              card, it acts on touch-down; a click with no pointer is the keyboard. */}
+          <button
+            type="button"
+            className="card back deal"
+            disabled={!canDeal}
+            aria-label="Deal 3 cards"
+            onPointerDown={(event) => { if (event.button === 0) onFlip(); }}
+            onClick={(event) => { if (event.detail === 0) onFlip(); }}
+          >
+            <span className="deal-word">Deal</span>
+          </button>
         </div>
       </section>
     </main>

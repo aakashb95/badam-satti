@@ -65,7 +65,7 @@ test('a row card that is played is replaced by the top of the stack', () => {
   assert.equal(game.player('A').stack.length, 9);
 });
 
-test('the hand turns over three at a time, the last one playable, and each new pass turns up different cards', () => {
+test('the hand deals three at a time, the last one playable, and keeps dealing with different cards on each pass', () => {
   const game = playingGame(['A', 'B']);
   const player = game.player('A');
   const handSize = player.hand.length;
@@ -75,12 +75,35 @@ test('the hand turns over three at a time, the last one playable, and each new p
   assert.equal(game.cardAt(player, 'open'), third);
   while (player.hand.length) game.flip('A');
   assert.equal(player.open.length, handSize);
-  game.flip('A');
-  assert.equal(player.hand.length, handSize);
-  assert.equal(player.open.length, 0);
-  // The first card went to the bottom, so the next pass shows the fourth card third.
-  game.flip('A');
+  // The next deal takes the turned cards back and deals again at once. The
+  // first card went to the bottom, so the fourth card now shows third.
+  assert.ok(game.flip('A').ok);
+  assert.equal(player.hand.length, handSize - 3);
+  assert.equal(player.open.length, 3);
   assert.equal(game.cardAt(player, 'open'), order[3]);
+});
+
+test('a card waiting on a contested pile holds the deal back only when it is the hand card', () => {
+  const game = playingGame(['A', 'B'], { A: ['red-2'], B: ['red-1'] });
+  game.play('B', { source: 'stack' }, 100);
+  const fromStack = game.play('A', { source: 'stack' }, 200);
+  assert.equal(fromStack.result, 'accepted');
+  assert.ok(game.flip('A').ok, 'dealing is not blocked by a stack card in flight');
+  game.settle(fromStack.key, 200 + fromStack.settleMs);
+  assert.equal(game.piles[0].value, 2);
+  // Put red 3 on top of the turned cards and send it.
+  const player = game.player('A');
+  const three = [...player.hand, ...player.open, ...player.stack, ...player.row].find((card) => card.id === '0-red-3');
+  for (const list of [player.hand, player.stack]) { const at = list.indexOf(three); if (at >= 0) list.splice(at, 1); }
+  player.open = player.open.filter((card) => card !== three);
+  player.row = player.row.map((card) => (card === three ? null : card));
+  player.open.push(three);
+  const fromHand = game.play('A', { source: 'open' }, 1000);
+  assert.equal(fromHand.result, 'accepted');
+  assert.equal(game.flip('A').error, 'pending');
+  game.settle(fromHand.key, 1000 + fromHand.settleMs);
+  assert.equal(game.piles[0].value, 3);
+  assert.ok(game.flip('A').ok);
 });
 
 test('the faster tap wins a contested pile even when it reaches the server later over a slow link', () => {

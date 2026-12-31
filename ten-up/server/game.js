@@ -243,18 +243,19 @@ class TenUpGame {
     return match ? player.row[Number(match[1])] || null : null;
   }
 
-  // Turns over the next three hand cards; the last one is playable. An empty
-  // hand takes back the turned cards with the first one moved to the bottom,
-  // so the next pass turns up different cards.
+  // Deals the next three hand cards face up; the last one is playable. An
+  // empty hand first takes back the turned cards with the first one moved to
+  // the bottom, so the same press keeps dealing and each pass turns up
+  // different cards.
   flip(id) {
     const player = this.player(id);
     if (this.phase !== 'playing' || !player || player.waiting || player.left) return { error: 'not_playing' };
-    if (this.pendingFor(player)) return { error: 'pending' };
+    // Only a hand card that is waiting on a contested pile holds the deal back.
+    if (this.pendingFor(player)?.claims.some((claim) => claim.player === player && claim.source === 'open')) return { error: 'pending' };
     if (player.hand.length === 0) {
       if (player.open.length === 0) return { error: 'empty' };
       player.hand = [...player.open.slice(1), player.open[0]];
       player.open = [];
-      return { ok: true };
     }
     player.open.push(...player.hand.splice(0, FLIP_COUNT));
     return { ok: true };

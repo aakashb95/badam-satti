@@ -18,7 +18,6 @@ export function Face({ card }: { card: Pick<CardData, 'colour' | 'value'> }) {
 interface Props {
   card: CardData | null;
   label?: string;
-  count?: number;
   state?: 'sending' | 'shake' | null;
   hidden?: boolean;
   onTap?: () => void;
@@ -27,13 +26,9 @@ interface Props {
 // One of your cards. A tap sends it to the pile it fits. It goes on
 // touch-down, which is faster than waiting for the click; a click with no
 // pointer (keyboard) still plays it.
-export default function Card({ card, label, count, state = null, hidden = false, onTap }: Props) {
+export default function Card({ card, label, state = null, hidden = false, onTap }: Props) {
   if (!card || hidden) {
-    return (
-      <span className={`card ${card || hidden ? 'back' : 'empty'}`} aria-hidden={!label} aria-label={label}>
-        {count !== undefined && <b className="count">{count}</b>}
-      </span>
-    );
+    return <span className={`card ${card || hidden ? 'back' : 'empty'}`} aria-hidden={!label} aria-label={label} />;
   }
   return (
     <button
@@ -44,7 +39,6 @@ export default function Card({ card, label, count, state = null, hidden = false,
       onClick={(event) => { if (event.detail === 0) onTap?.(); }}
     >
       <Face card={card} />
-      {count !== undefined && <b className="count">{count}</b>}
     </button>
   );
 }
