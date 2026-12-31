@@ -15,6 +15,8 @@ KINGS_APP_NAME="${KINGS_APP_NAME:-kings-corner}"
 KINGS_APP_URL="${KINGS_APP_URL:-http://127.0.0.1:5100/kings-corner/health}"
 KITCHEN_APP_NAME="${KITCHEN_APP_NAME:-kitchen-clash}"
 KITCHEN_APP_URL="${KITCHEN_APP_URL:-http://127.0.0.1:5200/kitchen-clash/health}"
+TENUP_APP_NAME="${TENUP_APP_NAME:-ten-up}"
+TENUP_APP_URL="${TENUP_APP_URL:-http://127.0.0.1:5300/ten-up/health}"
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-5001}"
 KINGS_HOST="${KINGS_HOST:-127.0.0.1}"
@@ -23,6 +25,9 @@ KINGS_CORNER_ORIGIN="${KINGS_CORNER_ORIGIN:-http://127.0.0.1:${KINGS_PORT}}"
 KITCHEN_HOST="${KITCHEN_HOST:-127.0.0.1}"
 KITCHEN_PORT="${KITCHEN_PORT:-5200}"
 KITCHEN_CLASH_ORIGIN="${KITCHEN_CLASH_ORIGIN:-http://127.0.0.1:${KITCHEN_PORT}}"
+TENUP_HOST="${TENUP_HOST:-127.0.0.1}"
+TENUP_PORT="${TENUP_PORT:-5300}"
+TEN_UP_ORIGIN="${TEN_UP_ORIGIN:-http://127.0.0.1:${TENUP_PORT}}"
 NODE_ENV="${NODE_ENV:-production}"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 DB_PATH="${DB_PATH:-$APP_ROOT/data/badam-satti.db}"
@@ -84,6 +89,13 @@ log "Installing and building Kitchen Clash client"
   npm --prefix kitchen-clash/client run build
 )
 
+log "Installing and building Ten Up client"
+(
+  unset NODE_ENV
+  npm --prefix ten-up/client install --include=dev --package-lock=false --no-audit --no-fund
+  npm --prefix ten-up/client run build
+)
+
 log "Installing server runtime dependencies"
 npm --prefix server install --omit=dev --package-lock=false --no-audit --no-fund
 
@@ -93,12 +105,15 @@ npm --prefix kings-corner/server install --omit=dev --package-lock=false --no-au
 log "Installing Kitchen Clash runtime dependencies"
 npm --prefix kitchen-clash/server install --omit=dev --package-lock=false --no-audit --no-fund
 
+log "Installing Ten Up runtime dependencies"
+npm --prefix ten-up/server install --omit=dev --package-lock=false --no-audit --no-fund
+
 if ! command -v pm2 >/dev/null 2>&1; then
   log "Installing pm2"
   npm install -g pm2
 fi
 
-export NODE_ENV HOST PORT DB_PATH KINGS_CORNER_ORIGIN KITCHEN_CLASH_ORIGIN
+export NODE_ENV HOST PORT DB_PATH KINGS_CORNER_ORIGIN KITCHEN_CLASH_ORIGIN TEN_UP_ORIGIN
 
 log "Restarting $APP_NAME with pm2"
 if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
@@ -136,6 +151,18 @@ else
     --error "$APP_ROOT/logs/$KITCHEN_APP_NAME.err.log"
 fi
 
+log "Restarting $TENUP_APP_NAME with pm2"
+if pm2 describe "$TENUP_APP_NAME" >/dev/null 2>&1; then
+  HOST="$TENUP_HOST" PORT="$TENUP_PORT" pm2 restart "$TENUP_APP_NAME" --update-env
+else
+  HOST="$TENUP_HOST" PORT="$TENUP_PORT" pm2 start "$APP_ROOT/ten-up/server/index.js" \
+    --name "$TENUP_APP_NAME" \
+    --cwd "$APP_ROOT/ten-up" \
+    --time \
+    --output "$APP_ROOT/logs/$TENUP_APP_NAME.out.log" \
+    --error "$APP_ROOT/logs/$TENUP_APP_NAME.err.log"
+fi
+
 pm2 save
 
 log "Waiting for health check"
@@ -144,16 +171,19 @@ for attempt in {1..30}; do
      curl -fsS "$KINGS_APP_URL" >/dev/null &&
      curl -fsS "$APP_URL/kings-corner/health" >/dev/null &&
      curl -fsS "$KITCHEN_APP_URL" >/dev/null &&
-     curl -fsS "$APP_URL/kitchen-clash/health" >/dev/null; then
-    log "Deployed: $APP_URL, $KINGS_APP_URL and $KITCHEN_APP_URL"
+     curl -fsS "$APP_URL/kitchen-clash/health" >/dev/null &&
+     curl -fsS "$TENUP_APP_URL" >/dev/null &&
+     curl -fsS "$APP_URL/ten-up/health" >/dev/null; then
+    log "Deployed: $APP_URL, $KINGS_APP_URL, $KITCHEN_APP_URL and $TENUP_APP_URL"
     exit 0
   fi
 
   sleep 1
 done
 
-echo "Deployment finished, but a health check failed: $APP_URL/health, $KINGS_APP_URL, $APP_URL/kings-corner/health, $KITCHEN_APP_URL, or $APP_URL/kitchen-clash/health" >&2
+echo "Deployment finished, but a health check failed: $APP_URL/health, $KINGS_APP_URL, $APP_URL/kings-corner/health, $KITCHEN_APP_URL, $APP_URL/kitchen-clash/health, $TENUP_APP_URL, or $APP_URL/ten-up/health" >&2
 pm2 logs "$APP_NAME" --lines 80 --nostream >&2
 pm2 logs "$KINGS_APP_NAME" --lines 80 --nostream >&2
 pm2 logs "$KITCHEN_APP_NAME" --lines 80 --nostream >&2
+pm2 logs "$TENUP_APP_NAME" --lines 80 --nostream >&2
 exit 1

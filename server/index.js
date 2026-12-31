@@ -18,6 +18,12 @@ const kitchenClashProxy = httpProxy.createProxyServer({
   ws: true,
   xfwd: true,
 });
+const TEN_UP_ORIGIN = process.env.TEN_UP_ORIGIN || "http://127.0.0.1:5300";
+const tenUpProxy = httpProxy.createProxyServer({
+  target: TEN_UP_ORIGIN,
+  ws: true,
+  xfwd: true,
+});
 
 // Security configuration
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -317,10 +323,11 @@ app.use((req, res, next) => {
 // Keep King's Corner reachable behind older catch-all reverse-proxy configs.
 // A path-aware Caddy rule may route these requests directly to port 5100, but
 // forwarding here makes a normal application deploy sufficient on its own.
-// Kitchen Clash is forwarded the same way, to its own process.
+// Kitchen Clash and Ten Up are forwarded the same way, to their own processes.
 const GAME_PROXIES = [
   { prefix: '/kings-corner', name: 'King\'s Corner', proxy: kingsCornerProxy },
   { prefix: '/kitchen-clash', name: 'Kitchen Clash', proxy: kitchenClashProxy },
+  { prefix: '/ten-up', name: 'Ten Up', proxy: tenUpProxy },
 ];
 
 app.use((req, res, next) => {

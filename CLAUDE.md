@@ -4,8 +4,8 @@ Read `PRODUCT_PRINCIPLES.md` before changing gameplay, cards, layout, timers, pl
 
 Multiplayer PWA for the Indian card game Badam Satti (Sevens). Node.js +
 Socket.io backend, React 18 + TypeScript + Vite frontend, SQLite persistence.
-This repo also hosts a small static landing page and two more games,
-King's Corner and Kitchen Clash.
+This repo also hosts a small static landing page and three more games,
+King's Corner, Kitchen Clash and Ten Up.
 
 The main menu keeps private family rooms as the primary mode. Practice mode
 creates one human seat and 3 to 10 server-controlled computer seats, then
@@ -47,6 +47,9 @@ expires.
 - `landing/` — static game chooser served at `/`.
 - `kitchen-clash/` — separate real-time matching game on port 5200, proxied
   under `/kitchen-clash` like King's Corner (see its README).
+- `ten-up/` — separate real-time number-pile game for 1 to 4 players (computer
+  players fill seats) on port 5300, proxied under `/ten-up` the same way (see
+  its README).
 - `kings-corner/` — separate game, proxied under `/kings-corner` (see
   `deploy/ROUTING.md` for production routing and path rules).
 

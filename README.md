@@ -11,6 +11,7 @@ Each game runs as a React + TypeScript + Vite frontend paired with a Node/Expres
 | **Badam 7** (Badam Satti / Sevens) | `/badam7/` | 3–11 (plus solo practice with 3–10 bots) | 7-round cumulative play, SQLite persistence, scoped PWA. |
 | **King’s Corner** | `/kings-corner/` | 2–4 | Independent client & server under [`kings-corner/`](kings-corner/README.md). |
 | **Kitchen Clash** | `/kitchen-clash/` | 1–6 (solo + real-time multiplayer) | Independent client & server under [`kitchen-clash/`](kitchen-clash/README.md). |
+| **Ten Up** | `/ten-up/` | 1–4 (computer players fill seats) | Real-time number piles. Independent client & server under [`ten-up/`](ten-up/README.md). |
 
 See [`PRODUCT_PRINCIPLES.md`](PRODUCT_PRINCIPLES.md) before changing gameplay, card layout, timers, or connection behavior, and [`deploy/ROUTING.md`](deploy/ROUTING.md) for the reverse-proxy, SPA fallback, Socket.io, PWA, and backward-compatibility design.
 
@@ -23,6 +24,7 @@ See [`PRODUCT_PRINCIPLES.md`](PRODUCT_PRINCIPLES.md) before changing gameplay, c
 ├── server/              # Badam 7 Express + Socket.io + SQLite server
 ├── kings-corner/        # King’s Corner client, server, and e2e tests
 ├── kitchen-clash/       # Kitchen Clash client and server
+├── ten-up/              # Ten Up client and server
 ├── deploy/              # Caddyfile.example and ROUTING.md
 └── scripts/             # VPS deployment script (deploy-vps.sh)
 ```
@@ -52,6 +54,11 @@ npm --prefix kings-corner/server install
 npm --prefix kitchen-clash install
 npm --prefix kitchen-clash/client install
 npm --prefix kitchen-clash/server install
+
+# Ten Up (optional)
+npm --prefix ten-up install
+npm --prefix ten-up/client install
+npm --prefix ten-up/server install
 ```
 
 ## Local Development
@@ -86,6 +93,14 @@ npm --prefix kitchen-clash run dev
 
 Runs the server on `5200` and Vite on `5201`. Open `http://localhost:5201/kitchen-clash/`.
 
+### Ten Up
+
+```bash
+npm --prefix ten-up run dev
+```
+
+Runs the server on `5300` and Vite on `5301`. Open `http://localhost:5301/ten-up/`.
+
 ### Badam Simulation Route
 
 Badam 7 includes a frontend-only simulation lab at `/badam7/simulation` for inspecting deal flow, turn progression, board placement, and winner behavior without creating a multiplayer room. (When running the Express server, `/simulation` also redirects to `/badam7/simulation`.)
@@ -100,9 +115,9 @@ npm --prefix client run build
 npm --prefix server run start:v2
 ```
 
-Open `http://localhost:5001` for the landing page or `http://localhost:5001/badam7/` for Badam 7. Express serves `landing/`, `client/dist` at `/badam7/`, Badam Socket.io at `/socket.io`, and proxies `/kings-corner/*` and `/kitchen-clash/*` to their local servers when running.
+Open `http://localhost:5001` for the landing page or `http://localhost:5001/badam7/` for Badam 7. Express serves `landing/`, `client/dist` at `/badam7/`, Badam Socket.io at `/socket.io`, and proxies `/kings-corner/*`, `/kitchen-clash/*` and `/ten-up/*` to their local servers when running.
 
-To run King’s Corner and Kitchen Clash alongside it:
+To run King’s Corner, Kitchen Clash and Ten Up alongside it:
 
 ```bash
 # King’s Corner (port 5100)
@@ -112,6 +127,10 @@ HOST=127.0.0.1 PORT=5100 npm --prefix kings-corner/server start
 # Kitchen Clash (port 5200)
 npm --prefix kitchen-clash/client run build
 HOST=127.0.0.1 PORT=5200 npm --prefix kitchen-clash/server start
+
+# Ten Up (port 5300)
+npm --prefix ten-up/client run build
+HOST=127.0.0.1 PORT=5300 npm --prefix ten-up/server start
 ```
 
 Health checks:
@@ -120,6 +139,7 @@ Health checks:
 curl http://127.0.0.1:5001/health
 curl http://127.0.0.1:5100/kings-corner/health
 curl http://127.0.0.1:5200/kitchen-clash/health
+curl http://127.0.0.1:5300/ten-up/health
 ```
 
 ## LAN Testing
@@ -152,6 +172,7 @@ cp .env.production.example .env
 | `ADMIN_KEY` | unset | Required in the `x-admin-key` header for `GET /health/admin`. |
 | `KINGS_CORNER_ORIGIN` | `http://127.0.0.1:5100` | Upstream target used by the Badam server’s fallback proxy for `/kings-corner/*`. |
 | `KITCHEN_CLASH_ORIGIN` | `http://127.0.0.1:5200` | Upstream target used by the Badam server’s fallback proxy for `/kitchen-clash/*`. |
+| `TEN_UP_ORIGIN` | `http://127.0.0.1:5300` | Upstream target used by the Badam server’s fallback proxy for `/ten-up/*`. |
 
 ### Deploy Script (`scripts/deploy-vps.sh`) Settings
 
@@ -165,6 +186,9 @@ cp .env.production.example .env
 | `KITCHEN_APP_NAME` | `kitchen-clash` | PM2 process name for Kitchen Clash. |
 | `KITCHEN_HOST` / `KITCHEN_PORT` | `127.0.0.1` / `5200` | Bind address and port for Kitchen Clash. |
 | `KITCHEN_APP_URL` | `http://127.0.0.1:5200/kitchen-clash/health` | Kitchen Clash health check URL. |
+| `TENUP_APP_NAME` | `ten-up` | PM2 process name for Ten Up. |
+| `TENUP_HOST` / `TENUP_PORT` | `127.0.0.1` / `5300` | Bind address and port for Ten Up. |
+| `TENUP_APP_URL` | `http://127.0.0.1:5300/ten-up/health` | Ten Up health check URL. |
 
 Generate strong secrets with:
 
@@ -232,7 +256,7 @@ This is the primary production path for a small VPS.
    ./scripts/deploy-vps.sh
    ```
 
-   The script pulls `master` (`git pull --ff-only`), activates Node from `.nvmrc`, installs dependencies and builds all three clients, installs production server dependencies, starts or restarts the `badam-satti`, `kings-corner`, and `kitchen-clash` PM2 processes, saves the PM2 process list, and verifies all loopback health endpoints.
+   The script pulls `master` (`git pull --ff-only`), activates Node from `.nvmrc`, installs dependencies and builds all four clients, installs production server dependencies, starts or restarts the `badam-satti`, `kings-corner`, `kitchen-clash`, and `ten-up` PM2 processes, saves the PM2 process list, and verifies all loopback health endpoints.
 
 6. **Enable PM2 on reboot** after the first deploy:
 
@@ -265,6 +289,10 @@ This is the primary production path for a small VPS.
        reverse_proxy 127.0.0.1:5200
      }
 
+     handle /ten-up* {
+       reverse_proxy 127.0.0.1:5300
+     }
+
      handle {
        reverse_proxy 127.0.0.1:5001
      }
@@ -273,7 +301,7 @@ This is the primary production path for a small VPS.
 
 ### GitHub Actions Deployment
 
-`.github/workflows/deploy.yml` builds all three clients and runs server and client test suites on every pull request and push to `master`. Pushes to `master` (or manual `workflow_dispatch`) deploy to the VPS only after verification passes.
+`.github/workflows/deploy.yml` builds all four clients and runs server and client test suites on every pull request and push to `master`. Pushes to `master` (or manual `workflow_dispatch`) deploy to the VPS only after verification passes.
 
 Repository secrets:
 
@@ -292,9 +320,11 @@ pm2 status
 pm2 logs badam-satti --lines 100
 pm2 logs kings-corner --lines 100
 pm2 logs kitchen-clash --lines 100
+pm2 logs ten-up --lines 100
 curl http://127.0.0.1:5001/health
 curl http://127.0.0.1:5100/kings-corner/health
 curl http://127.0.0.1:5200/kitchen-clash/health
+curl http://127.0.0.1:5300/ten-up/health
 ```
 
 ### Security Notes
@@ -336,4 +366,8 @@ npm --prefix kings-corner run test:e2e
 # Kitchen Clash
 npm --prefix kitchen-clash test
 npm --prefix kitchen-clash run build
+
+# Ten Up
+npm --prefix ten-up test
+npm --prefix ten-up run build
 ```

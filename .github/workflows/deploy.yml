@@ -31,6 +31,8 @@ jobs:
             kings-corner/server/package-lock.json
             kitchen-clash/client/package-lock.json
             kitchen-clash/server/package-lock.json
+            ten-up/client/package-lock.json
+            ten-up/server/package-lock.json
       - name: Install dependencies
         run: |
           npm install --prefix client
@@ -39,11 +41,14 @@ jobs:
           npm install --prefix kings-corner/server
           npm install --prefix kitchen-clash/client
           npm install --prefix kitchen-clash/server
+          npm install --prefix ten-up/client
+          npm install --prefix ten-up/server
       - name: Build clients
         run: |
           npm run build --prefix client
           npm run build --prefix kings-corner/client
           npm run build --prefix kitchen-clash/client
+          npm run build --prefix ten-up/client
       - name: Test servers and game UIs
         run: |
           npm test --prefix server
@@ -51,6 +56,8 @@ jobs:
           npm test --prefix kings-corner/client
           npm test --prefix kitchen-clash/server
           npm test --prefix kitchen-clash/client
+          npm test --prefix ten-up/server
+          npm test --prefix ten-up/client
 
   deploy:
     name: Deploy to VPS
