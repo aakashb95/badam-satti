@@ -10,8 +10,6 @@ const PORT = Number(process.env.PORT || 5100);
 const HOST = process.env.HOST || '0.0.0.0';
 const AUTO_ACTION_MS = Number(process.env.AUTO_ACTION_MS || 20_000);
 const DISCONNECT_GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS || 90_000);
-// How long a seat waits in the lobby or on the results screen.
-const WAITING_GRACE_MS = Number(process.env.WAITING_GRACE_MS || 10 * 60_000);
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { path: '/kings-corner/socket.io', cors: { origin: true, credentials: true }, pingTimeout: 120_000 });
@@ -52,36 +50,6 @@ function scheduleAutoAction(room) {
   }, AUTO_ACTION_MS));
 }
 
-// A permanent departure: tidies the room and its timers after a player is removed.
-function afterRemoval(room, removal) {
-  if (room.players.length === 0) {
-    clearTimeout(roomTimers.get(room.roomCode));
-    roomTimers.delete(room.roomCode);
-    rooms.delete(room.roomCode);
-  } else if (room.finished) {
-    clearTimeout(roomTimers.get(room.roomCode));
-    roomTimers.delete(room.roomCode);
-    emitState(room);
-  } else if (removal?.wasCurrentPlayer && room.started) {
-    scheduleAutoAction(room);
-  } else {
-    emitState(room);
-  }
-}
-
-// Takes this phone out of its room, as an explicit departure. A phone sits
-// at one table, so creating, joining or returning to another room does this too.
-function leaveCurrentRoom(socket) {
-  const room = currentRoom(socket);
-  socket.data.roomCode = null;
-  if (!room) return;
-  const leavingPlayer = room.players.find((player) => player.id === socket.id);
-  if (leavingPlayer) clearDisconnectTimer(room.roomCode, leavingPlayer.sessionToken);
-  const removal = room.removePlayer(socket.id);
-  socket.leave(room.roomCode);
-  afterRemoval(room, removal);
-}
-
 function currentRoom(socket) {
   return socket.data.roomCode ? rooms.get(socket.data.roomCode) : null;
 }
@@ -105,7 +73,6 @@ io.on('connection', (socket) => {
   socket.on('create_room', ({ name } = {}) => {
     const playerName = cleanName(name);
     if (!playerName) return socket.emit('error_message', 'Enter a name between 1 and 20 characters.');
-    leaveCurrentRoom(socket);
     const code = roomCode();
     const room = new KingsCornerGame(code);
     const player = room.addPlayer(socket.id, playerName);
@@ -121,7 +88,6 @@ io.on('connection', (socket) => {
     const room = rooms.get(code);
     const playerName = cleanName(name);
     if (!room || !playerName) return socket.emit('error_message', 'Check the room code and your name.');
-    if (socket.data.roomCode && socket.data.roomCode !== code) leaveCurrentRoom(socket);
     const player = room.addPlayer(socket.id, playerName);
     if (!player) return socket.emit('error_message', 'The room is full, started, or that name is taken.');
     socket.join(code);
@@ -135,7 +101,6 @@ io.on('connection', (socket) => {
     const room = rooms.get(code);
     const player = room?.reconnectPlayer(sessionToken, socket.id);
     if (!player) return socket.emit('session_invalid');
-    if (socket.data.roomCode && socket.data.roomCode !== code) leaveCurrentRoom(socket);
     clearDisconnectTimer(code, player.sessionToken);
     socket.join(code);
     socket.data.roomCode = code;
@@ -159,7 +124,29 @@ io.on('connection', (socket) => {
     scheduleAutoAction(room);
   });
   socket.on('leave_room', (acknowledge) => {
-    leaveCurrentRoom(socket);
+    const room = currentRoom(socket);
+    if (!room) {
+      if (typeof acknowledge === 'function') acknowledge({ ok: true });
+      return;
+    }
+    const leavingPlayer = room.players.find((player) => player.id === socket.id);
+    if (leavingPlayer) clearDisconnectTimer(room.roomCode, leavingPlayer.sessionToken);
+    const removal = room.removePlayer(socket.id);
+    socket.leave(room.roomCode);
+    socket.data.roomCode = null;
+    if (room.players.length === 0) {
+      clearTimeout(roomTimers.get(room.roomCode));
+      roomTimers.delete(room.roomCode);
+      rooms.delete(room.roomCode);
+    } else if (room.finished) {
+      clearTimeout(roomTimers.get(room.roomCode));
+      roomTimers.delete(room.roomCode);
+      emitState(room);
+    } else if (removal?.wasCurrentPlayer && room.started) {
+      scheduleAutoAction(room);
+    } else {
+      emitState(room);
+    }
     if (typeof acknowledge === 'function') acknowledge({ ok: true });
   });
 
@@ -169,28 +156,31 @@ io.on('connection', (socket) => {
     room?.disconnectPlayer(socket.id);
     if (!room || !player) return;
     emitState(room);
+    if (!room.started || room.finished) return;
 
-    // The seat waits for the window of the phase the table is in when it runs
-    // out: 90 s during a game, 10 minutes in the lobby or on the results.
-    // Without this, a seat that dropped in the lobby or results waited
-    // forever and blocked Start and Replay.
-    const disconnectedAt = Date.now();
-    const graceFor = () => (room.started && !room.finished ? DISCONNECT_GRACE_MS : WAITING_GRACE_MS);
     clearDisconnectTimer(room.roomCode, player.sessionToken);
     const key = disconnectKey(room.roomCode, player.sessionToken);
-    const expire = () => {
+    disconnectTimers.set(key, setTimeout(() => {
       disconnectTimers.delete(key);
       const latestRoom = rooms.get(room.roomCode);
       const disconnectedPlayer = latestRoom?.players.find((item) => item.sessionToken === player.sessionToken);
       if (!latestRoom || !disconnectedPlayer || disconnectedPlayer.connected) return;
-      const remaining = disconnectedAt + graceFor() - Date.now();
-      if (remaining > 0) {
-        disconnectTimers.set(key, setTimeout(expire, remaining));
-        return;
+
+      const removal = latestRoom.removePlayer(disconnectedPlayer.id);
+      if (latestRoom.players.length === 0) {
+        clearTimeout(roomTimers.get(latestRoom.roomCode));
+        roomTimers.delete(latestRoom.roomCode);
+        rooms.delete(latestRoom.roomCode);
+      } else if (latestRoom.finished) {
+        clearTimeout(roomTimers.get(latestRoom.roomCode));
+        roomTimers.delete(latestRoom.roomCode);
+        emitState(latestRoom);
+      } else if (removal?.wasCurrentPlayer) {
+        scheduleAutoAction(latestRoom);
+      } else {
+        emitState(latestRoom);
       }
-      afterRemoval(latestRoom, latestRoom.removePlayer(disconnectedPlayer.id));
-    };
-    disconnectTimers.set(key, setTimeout(expire, graceFor()));
+    }, DISCONNECT_GRACE_MS));
   });
 });
 
