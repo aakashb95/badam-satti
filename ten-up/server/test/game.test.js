@@ -244,3 +244,37 @@ test('a table where nobody plays for 10 seconds gets its hands shuffled', () => 
   assert.equal(game.player('A').open.length, 0);
   assert.equal(game.player('A').hand.length, 27);
 });
+
+test('while every person in the round is away, computer players and the stuck-table shuffle wait', () => {
+  const game = new TenUpGame('AWAY01', { random: () => 0 });
+  game.addPlayer('me', 'Me', { sessionToken: 'me' });
+  game.addBot('me');
+  game.start('me', 0);
+  game.beginPlay(0);
+  const bot = game.players[1];
+  game.disconnectPlayer('me', 100, 60_000);
+  for (let t = 1_000; t <= 50_000; t += 1_000) {
+    assert.equal(game.botMove(bot, t), null);
+    assert.equal(game.shuffleIfStalled(t), false);
+  }
+  assert.equal(bot.stack.length + bot.row.filter(Boolean).length, 13, 'the computer player played nothing');
+  game.reconnectPlayer('me', 'me2');
+  assert.equal(game.shuffleIfStalled(51_000), false, 'the stall clock starts again on return');
+  assert.notEqual(game.botMove(bot, 52_000), null, 'the computer player moves again once someone is back');
+});
+
+test('a round ends when the last person in it leaves, even with a person waiting for the next round', () => {
+  const game = new TenUpGame('LAST01');
+  game.addPlayer('a', 'Asha', { sessionToken: 'a' });
+  game.addBot('a');
+  game.addBot('a');
+  game.start('a', 0);
+  game.beginPlay(0);
+  game.addPlayer('b', 'Bilal', { sessionToken: 'b' });
+  game.removePlayer('a');
+  assert.equal(game.phase, 'finished');
+  assert.equal(game.host().name, 'Bilal');
+  assert.equal(game.isEmpty(), false);
+  assert.ok(game.start('b', 10).countdownMs, 'the waiting person can start the next round with the computer players');
+  assert.equal(game.player('b').waiting, false);
+});

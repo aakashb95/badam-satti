@@ -63,12 +63,17 @@ they turn over their hand.
 
 ## Connection loss
 
-A dropped player does not pause anyone. Their seat and cards wait 60 s
-during a round (10 minutes in the lobby or results), and they rejoin with
-their per-seat session token. After that, or after Leave, they leave the
-game; their cards already in the middle stay there. A round with fewer than
-two players left ends. Taps are never queued while offline. The room closes
-when no person is left.
+A dropped player does not pause other people. Their seat and cards wait 60 s
+during a round (10 minutes in the lobby or results; a round that ends while
+they are away gives them the results screen's 10 minutes), and they rejoin
+with their per-seat session token. After that, or after Leave, they leave the
+game; their cards already in the middle stay there. When every person dealt
+in to the round is away, the table holds still: computer players wait and
+the stuck-table shuffle waits, so a solo player who locks their phone returns
+to the same round. A round ends when fewer than two players, or no person, is
+left in it. A phone sits at one table: creating, joining or returning to
+another room leaves the old one. Taps are never queued while offline. The
+room closes when no person is left.
 
 ## Development
 

@@ -170,10 +170,20 @@ class TenUpGame {
       const next = humans.find((item) => item.connected) || humans[0];
       this.hostToken = next ? next.sessionToken : null;
     }
+    // A round ends when fewer than two are left in it, or when no person is
+    // left in it (computer players alone would play on for nobody).
     if (this.phase === 'countdown' || this.phase === 'playing') {
-      if (this.inRound().length < MIN_PLAYERS) this.finishRound(null);
+      const left = this.inRound();
+      if (left.length < MIN_PLAYERS || !left.some((item) => !item.bot)) this.finishRound(null);
     }
     return player;
+  }
+
+  // Every person dealt in to this round is away. The table holds still until
+  // one returns: computer players wait and the stuck-table shuffle waits, so
+  // a solo player who locks their phone comes back to the same round.
+  everyoneAway() {
+    return !this.inRound().some((item) => !item.bot && item.connected);
   }
 
   // The room closes when no person is left; computer players never keep it open.
@@ -371,7 +381,10 @@ class TenUpGame {
 
   // Nobody has played for a while: every hand, turned cards included, is shuffled.
   shuffleIfStalled(now) {
-    if (this.phase !== 'playing' || now - this.lastPlayAt < STALL_MS || this.pending.size) return false;
+    if (this.phase !== 'playing' || this.pending.size) return false;
+    // While everyone is away the stall clock does not run.
+    if (this.everyoneAway()) this.lastPlayAt = now;
+    if (now - this.lastPlayAt < STALL_MS) return false;
     this.inRound().forEach((player) => {
       player.hand = shuffle([...player.open, ...player.hand], this.random);
       player.open = [];
@@ -385,7 +398,12 @@ class TenUpGame {
   // It plays the first card that fits, stack first, then the row, then the
   // open hand card; otherwise it turns over hand cards.
   botMove(bot, now) {
-    if (this.phase !== 'playing' || now < bot.nextBotAt) return null;
+    if (this.phase !== 'playing') return null;
+    if (this.everyoneAway()) {
+      bot.nextBotAt = Math.max(bot.nextBotAt, now + this.botDelay());
+      return null;
+    }
+    if (now < bot.nextBotAt) return null;
     bot.nextBotAt = now + this.botDelay();
     const sources = ['stack', ...bot.row.map((_, index) => `row:${index}`), 'open'];
     for (const source of sources) {
